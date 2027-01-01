@@ -6,10 +6,12 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from pack_probe import (
+    APP_DISPLAY_NAME,
     APP_GROUP,
     APP_ID,
     APP_NAME,
     ARCHIVE_EPOCH,
+    EXTENSION_DISPLAY_NAME,
     EXTENSION_NAME,
     GROUP_ENTITLEMENTS,
     check_entitlements,
@@ -25,6 +27,12 @@ class SourceContractTest(unittest.TestCase):
     def test_source_metadata(self):
         host = read_plist(ROOT / "Config/Host-Info.plist")
         broadcast = read_plist(ROOT / "Config/Broadcast-Info.plist")
+        self.assertEqual(host["CFBundleDisplayName"], APP_DISPLAY_NAME)
+        self.assertEqual(broadcast["CFBundleDisplayName"], EXTENSION_DISPLAY_NAME)
+        for info in (host, broadcast):
+            self.assertEqual(info["CFBundleName"], "$(PRODUCT_NAME)")
+            name = info["CFBundleDisplayName"]
+            self.assertTrue(name.strip() and name.isascii())
         self.assertEqual(host["ProbeAppGroup"], APP_GROUP)
         self.assertEqual(broadcast["ProbeAppGroup"], APP_GROUP)
         self.assertEqual(read_plist(ROOT / "Config/Probe.entitlements"), GROUP_ENTITLEMENTS)
@@ -75,6 +83,7 @@ class PackageProbeTest(unittest.TestCase):
             info = read_plist(ROOT / "Config" / f"{config}-Info.plist")
             info.update(
                 CFBundleExecutable=executable,
+                CFBundleName=executable,
                 CFBundleIdentifier=identifier,
                 CFBundlePackageType=package,
                 CFBundleSupportedPlatforms=["iPhoneOS"],
@@ -113,6 +122,24 @@ class PackageProbeTest(unittest.TestCase):
                 info_path.write_bytes(plistlib.dumps({**original, **override}))
                 with self.assertRaisesRegex(ValueError, "bundle metadata"):
                     checked_executables(self.app)
+
+    def test_signing_names_must_be_resolved_ascii_for_both_bundles(self):
+        for bundle in (self.app, self.extension):
+            info_path = bundle / "Info.plist"
+            original = read_plist(info_path)
+            for key in ("CFBundleName", "CFBundleDisplayName"):
+                for invalid in (None, "", " ", "Проверка захвата", "$(PRODUCT_NAME)"):
+                    with self.subTest(bundle=bundle.name, key=key, invalid=invalid):
+                        altered = original.copy()
+                        if invalid is None:
+                            del altered[key]
+                        else:
+                            altered[key] = invalid
+                        info_path.write_bytes(plistlib.dumps(altered))
+                        with self.assertRaisesRegex(ValueError, "signing bundle names"):
+                            write_ipa(self.app, self.ipa)
+                        self.assertFalse(self.ipa.exists())
+            info_path.write_bytes(plistlib.dumps(original))
 
     def test_second_extension_is_rejected(self):
         (self.app / "PlugIns" / "Other.appex").mkdir()

@@ -5,6 +5,14 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/build-ipa.yml']
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-ipa.yml'
+      - 'Config/**'
+      - 'LiveTranslateProbe.xcodeproj/**'
+      - 'Sources/**'
+      - 'scripts/**'
 
 permissions:
   contents: read
@@ -15,8 +23,8 @@ concurrency:
 
 jobs:
   build:
-    # No billable private-repository runner even if visibility changes.
-    if: ${{ toJSON(github.event.repository.private) == 'false' }}
+    # Build only on free public runners; do not run the packaging job for fork PRs.
+    if: ${{ toJSON(github.event.repository.private) == 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: macos-15
     timeout-minutes: 12
     env:
@@ -26,6 +34,7 @@ jobs:
       - name: Check out the exact revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Verify the packaging contract
         run: |
