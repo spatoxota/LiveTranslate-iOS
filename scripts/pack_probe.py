@@ -9,6 +9,8 @@ import zipfile
 
 APP_NAME = "LiveTranslateProbe.app"
 EXTENSION_NAME = "LiveTranslateBroadcast.appex"
+APP_DISPLAY_NAME = "LiveTranslate Probe"
+EXTENSION_DISPLAY_NAME = "LiveTranslate Broadcast"
 APP_ID = "org.spatoxota.LiveTranslateProbe"
 APP_GROUP = "group.org.spatoxota.LiveTranslateProbe"
 GROUP_ENTITLEMENTS = {"com.apple.security.application-groups": [APP_GROUP]}
@@ -40,11 +42,17 @@ def checked_executables(app):
     app_info = read_plist(app / "Info.plist")
     extension_info = read_plist(extension / "Info.plist")
     checks = (
-        (app, app_info, APP_ID, "APPL", "LiveTranslateProbe"),
-        (extension, extension_info, APP_ID + ".Broadcast", "XPC!", "LiveTranslateBroadcast"),
+        (app, app_info, APP_ID, "APPL", "LiveTranslateProbe", APP_DISPLAY_NAME),
+        (
+            extension, extension_info, APP_ID + ".Broadcast", "XPC!",
+            "LiveTranslateBroadcast", EXTENSION_DISPLAY_NAME,
+        ),
     )
     executables = []
-    for bundle, info, identifier, package_type, executable in checks:
+    for bundle, info, identifier, package_type, executable, display_name in checks:
+        # AltStore can use the display name when registering an App ID.
+        if info.get("CFBundleName") != executable or info.get("CFBundleDisplayName") != display_name:
+            raise ValueError(f"{bundle.name}: unexpected signing bundle names")
         minimum = info.get("MinimumOSVersion")
         if (
             info.get("CFBundleIdentifier") != identifier
